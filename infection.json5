@@ -1,0 +1,25 @@
+{
+    "$schema": "vendor/infection/infection/resources/schema.json",
+    "source": {
+        "directories": ["src"],
+        "excludes": [
+            "Support/Uuid.php",
+            "Events/NullDispatcher.php",
+            "Stores/NullStore.php",
+            "Laravel/SagaServiceProvider.php",
+            "Laravel/Facades/Saga.php",
+            "Laravel/LaravelEventDispatcher.php",
+            "Laravel/EloquentSagaStore.php",
+            "Laravel/Models/SagaRun.php"
+        ]
+    },
+    "mutators": {
+        "@default": true,
+        "ProtectedVisibility": false
+    },
+    "minMsi": 80,
+    "minCoveredMsi": 80,
+    "logs": {
+        "text": ".infection/infection.log"
+    }
+}
