@@ -1,17 +1,17 @@
 # Saga
 
-[![Última versión](https://img.shields.io/github/v/tag/webrek/saga?sort=semver&label=versión&style=flat-square)](https://github.com/webrek/saga/releases)
+[![Latest Version](https://img.shields.io/github/v/tag/webrek/saga?sort=semver&label=versión&style=flat-square)](https://github.com/webrek/saga/releases)
 [![Tests](https://img.shields.io/github/actions/workflow/status/webrek/saga/tests.yml?branch=main&label=tests&style=flat-square)](https://github.com/webrek/saga/actions/workflows/tests.yml)
 [![PHP](https://img.shields.io/badge/php-%5E8.2-777bb4?style=flat-square)](https://php.net)
-[![Licencia](https://img.shields.io/github/license/webrek/saga?style=flat-square)](LICENSE)
+[![License](https://img.shields.io/github/license/webrek/saga?style=flat-square)](LICENSE)
 
-Ejecuta procesos de **varios pasos** y, si uno falla a la mitad, **deshace los
-anteriores** con su compensación — en orden inverso. El patrón saga, para cuando
-una operación toca varios servicios y no hay una transacción de base de datos
-que los abarque a todos.
+Run **multi-step** processes and, if one fails midway, **undo the previous ones**
+through their compensation — in reverse order. The saga pattern, for when an
+operation touches several services and there's no database transaction that
+spans them all.
 
-Un **núcleo independiente de framework** (solo PHP) con un **puente opcional para
-Laravel** (bitácora en Eloquent, eventos, *facade*).
+A **framework-independent core** (plain PHP) with an **optional Laravel bridge**
+(Eloquent journal, events, facade).
 
 ```php
 use Webrek\Saga\Laravel\Facades\Saga;
@@ -25,104 +25,104 @@ $resultado = Saga::for('checkout', ['order_id' => 42])
         fn (SagaContext $c) => $inventario->reserve($c['order_id']),
         compensate: fn (SagaContext $c) => $inventario->release($c['order_id']))
     ->step('enviar',
-        fn (SagaContext $c) => $envios->create($c['order_id']))   // si esto falla…
+        fn (SagaContext $c) => $envios->create($c['order_id']))   // if this fails…
     ->run();
 
-// …se libera el inventario y se reembolsa el cargo, automáticamente.
+// …the inventory is released and the charge is refunded, automatically.
 $resultado->isCompleted();   // false
 $resultado->status;          // SagaStatus::Compensated
 ```
 
-Completa el **cuarteto de resiliencia** de webrek: entrada
-([idempotency](https://github.com/webrek/laravel-idempotency)) · salida
-([outbox](https://github.com/webrek/laravel-outbox)) · dependencias
-([circuit-breaker](https://github.com/webrek/laravel-circuit-breaker)) · y
-**coordinación** (este).
+Completes webrek's **resilience quartet**: input
+([idempotency](https://github.com/webrek/laravel-idempotency)) · output
+([outbox](https://github.com/webrek/laravel-outbox)) · dependencies
+([circuit-breaker](https://github.com/webrek/laravel-circuit-breaker)) · and
+**coordination** (this one).
 
-## Instalación
+## Installation
 
 ```bash
 composer require webrek/saga
 ```
 
-En Laravel, el *service provider* se descubre solo. Publica la migración de la
-bitácora:
+On Laravel, the service provider is auto-discovered. Publish the journal
+migration:
 
 ```bash
 php artisan vendor:publish --tag=saga-migrations
 php artisan migrate
-php artisan vendor:publish --tag=saga-config   # opcional
+php artisan vendor:publish --tag=saga-config   # optional
 ```
 
-## Cómo corre
+## How it runs
 
-Los pasos se ejecutan **en orden**. Un `SagaContext` (un saco de datos) se pasa a
-cada paso: lo que un paso escribe, el siguiente —y las compensaciones— lo leen.
+Steps execute **in order**. A `SagaContext` (a bag of data) is passed to each
+step: what one step writes, the next — and the compensations — read.
 
-Si un paso lanza una excepción, los pasos ya completados se **compensan en orden
-inverso** y la saga termina con uno de tres estados:
+If a step throws an exception, the already completed steps are **compensated in
+reverse order** and the saga ends with one of three statuses:
 
-| Estado | Significado |
+| Status | Meaning |
 | --- | --- |
-| `Completed` | Todos los pasos corrieron bien. |
-| `Compensated` | Un paso falló y todo lo anterior se deshizo limpiamente. |
-| `CompensationFailed` | Un paso falló **y** una compensación también — quedó a medias, requiere intervención manual. |
+| `Completed` | All steps ran successfully. |
+| `Compensated` | A step failed and everything before it was undone cleanly. |
+| `CompensationFailed` | A step failed **and** a compensation did too — left half-done, requires manual intervention. |
 
-El resultado nunca traga la excepción original (`$resultado->failure`), y los
-estados `CompensationFailed` son justo los que conviene vigilar (`$resultado->needsAttention()`).
+The result never swallows the original exception (`$resultado->failure`), and the
+`CompensationFailed` statuses are exactly the ones worth watching (`$resultado->needsAttention()`).
 
-## La bitácora (Laravel)
+## The journal (Laravel)
 
-Cada corrida se registra en la tabla `sagas`: nombre, estado, pasos completados,
-contexto, paso que falló y errores de compensación. Es tu rastro de auditoría y,
-sobre todo, la forma de encontrar las sagas cuya compensación falló. Cada
-corrida también dispara un evento (`SagaCompleted`, `SagaCompensated`,
+Every run is recorded in the `sagas` table: name, status, completed steps,
+context, the step that failed and compensation errors. It's your audit trail and,
+above all, the way to find the sagas whose compensation failed. Each run also
+dispatches an event (`SagaCompleted`, `SagaCompensated`,
 `SagaCompensationFailed`).
 
-Desactívala con `'journal' => false` en la configuración.
+Disable it with `'journal' => false` in the configuration.
 
-## Sin Laravel
+## Without Laravel
 
 ```php
 use Webrek\Saga\{Saga, SagaRunner, SagaContext};
 
-$saga = new Saga(new SagaRunner);   // sin eventos ni bitácora
+$saga = new Saga(new SagaRunner);   // no events, no journal
 $resultado = $saga->for('checkout', ['order_id' => 42])
     ->step('cobrar', $accion, compensate: $compensacion)
     ->run();
 ```
 
-Para eventos o persistencia propios, implementa `Webrek\Saga\Contracts\EventDispatcher`
-y `Webrek\Saga\Contracts\SagaStore` y pásalos al `SagaRunner`.
+For your own events or persistence, implement `Webrek\Saga\Contracts\EventDispatcher`
+and `Webrek\Saga\Contracts\SagaStore` and pass them to the `SagaRunner`.
 
-## Alcance
+## Scope
 
-Es una saga de **orquestación síncrona, en proceso**: corre dentro de tu petición
-o tu *job*. No es un *two-phase commit* ni reintenta pasos por sí sola — si
-necesitas reintentos, combínalo con la cola de Laravel o con
+This is a **synchronous, in-process orchestration** saga: it runs inside your
+request or your job. It's not a two-phase commit, and it doesn't retry steps on
+its own — if you need retries, combine it with Laravel's queue or with
 [webrek/laravel-circuit-breaker](https://github.com/webrek/laravel-circuit-breaker)
-dentro de un paso. Las compensaciones deben ser idempotentes.
+inside a step. Compensations must be idempotent.
 
-## Pruebas
+## Testing
 
 ```bash
 composer test
 ```
 
-La suite del núcleo (`tests/Unit`) corre sin framework; la de Laravel
-(`tests/Feature`) ejercita la bitácora de Eloquent.
+The core suite (`tests/Unit`) runs without a framework; the Laravel suite
+(`tests/Feature`) exercises the Eloquent journal.
 
-## Contribuir
+## Contributing
 
-Consulta [CONTRIBUTING.md](CONTRIBUTING.md). Corre `make check` antes de abrir un
-*pull request*.
+See [CONTRIBUTING.md](CONTRIBUTING.md). Run `make check` before opening a pull
+request.
 
-## Seguridad
+## Security
 
-Reporta vulnerabilidades a través del
-[formulario de avisos de seguridad](https://github.com/webrek/saga/security/advisories/new),
-no como *issues* públicos. Consulta [SECURITY.md](SECURITY.md).
+Report vulnerabilities through the
+[security advisory form](https://github.com/webrek/saga/security/advisories/new),
+not as public issues. See [SECURITY.md](SECURITY.md).
 
-## Licencia
+## License
 
-Licencia MIT (MIT). Consulta [LICENSE](LICENSE).
+The MIT License (MIT). See [LICENSE](LICENSE).
