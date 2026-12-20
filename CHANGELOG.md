@@ -6,6 +6,13 @@ adhiere a [Versionado Semántico](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- Preserve `SagaResult` and the finalization cause in a typed
+  `SagaFinalizationException` when the journal or an event listener fails.
+- Cover completed, compensated and failed-compensation outcomes without rerunning
+  business steps after a finalization error.
+
 ## [1.0.0] - 2026-06-29
 
 ### Added

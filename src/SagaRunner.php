@@ -9,6 +9,7 @@ use Webrek\Saga\Events\NullDispatcher;
 use Webrek\Saga\Events\SagaCompensated;
 use Webrek\Saga\Events\SagaCompensationFailed;
 use Webrek\Saga\Events\SagaCompleted;
+use Webrek\Saga\Exceptions\SagaFinalizationException;
 use Webrek\Saga\Stores\NullStore;
 use Webrek\Saga\Support\Uuid;
 
@@ -75,8 +76,17 @@ final class SagaRunner
 
     private function finish(SagaResult $result, object $event): void
     {
-        $this->store->record($result->toRecord());
-        $this->events->dispatch($event);
+        try {
+            $this->store->record($result->toRecord());
+        } catch (Throwable $failure) {
+            throw new SagaFinalizationException($result, 'journal', $failure);
+        }
+
+        try {
+            $this->events->dispatch($event);
+        } catch (Throwable $failure) {
+            throw new SagaFinalizationException($result, 'event', $failure);
+        }
     }
 
     /**
