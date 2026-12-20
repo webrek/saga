@@ -81,6 +81,15 @@ dispatches an event (`SagaCompleted`, `SagaCompensated`,
 
 Disable it with `'journal' => false` in the configuration.
 
+If journaling or event dispatch throws, `run()` throws
+`Webrek\Saga\Exceptions\SagaFinalizationException`. Its `result` contains the
+completed business outcome, original step failure and compensation errors;
+`stage` is `journal` or `event`, and `getPrevious()` contains the finalization
+error. A journal failure prevents the event from being dispatched. An event
+failure leaves the already-written journal intact. No step or compensation is
+rerun because finalization failed. Inspect `result` and repair the journal or
+notification separately; blindly retrying the whole saga can duplicate work.
+
 ## Without Laravel
 
 ```php
